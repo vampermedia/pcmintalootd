@@ -45,8 +45,7 @@
             Plus: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
             X: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
             Palette: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>,
-            ChevronLeft: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>,
-            ChevronRight: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            Check: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         };
 
         const INITIAL_STAFF = [
@@ -71,7 +70,7 @@
         function App() {
             const [currentTheme, setCurrentTheme] = useState('emerald');
             const [staff, setStaff] = useState(INITIAL_STAFF);
-            const [assignments, setAssignments] = useState({});
+            const [assignments, setAssignments] = useState({}); // { key: [names] }
             const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
             const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
             const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -84,10 +83,7 @@
             // Calendar Math
             const daysInMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
             const firstDayOfMonth = new Date(selectedYear, selectedMonth, 1).getDay();
-            
-            // Total grid cells = leading empty cells + days in month
             const totalCells = firstDayOfMonth + daysInMonth;
-            const rowsNeeded = Math.ceil(totalCells / 7);
 
             // Helpers
             const getAssignmentKey = (day) => `${selectedYear}-${selectedMonth}-${day}`;
@@ -95,7 +91,9 @@
             const getDutyCount = (personName) => {
                 return Object.entries(assignments).filter(([key, val]) => {
                     const [y, m] = key.split('-');
-                    return parseInt(m) === selectedMonth && parseInt(y) === selectedYear && val === personName;
+                    return parseInt(m) === selectedMonth && 
+                           parseInt(y) === selectedYear && 
+                           Array.isArray(val) && val.includes(personName);
                 }).length;
             };
 
@@ -111,8 +109,33 @@
 
             const assignDuty = (day, personName) => {
                 const key = getAssignmentKey(day);
-                setAssignments(prev => ({ ...prev, [key]: personName }));
-                setActiveDate(null);
+                setAssignments(prev => {
+                    const current = prev[key] || [];
+                    
+                    // Clear logic
+                    if (personName === null) {
+                        const newAssignments = { ...prev };
+                        delete newAssignments[key];
+                        return newAssignments;
+                    }
+
+                    // Toggle person
+                    if (current.includes(personName)) {
+                        const next = current.filter(n => n !== personName);
+                        if (next.length === 0) {
+                            const newAssignments = { ...prev };
+                            delete newAssignments[key];
+                            return newAssignments;
+                        }
+                        return { ...prev, [key]: next };
+                    }
+
+                    // Limit check
+                    if (current.length >= 3) return prev;
+
+                    // Add person
+                    return { ...prev, [key]: [...current, personName] };
+                });
             };
 
             const clearAssignments = () => {
@@ -144,28 +167,45 @@
                     {/* Date Selection Modal */}
                     {activeDate && (
                         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setActiveDate(null)}>
-                            <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm max-h-[70vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+                            <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm max-h-[80vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
                                 <div className={`p-4 ${theme.primary} text-white flex justify-between items-center`}>
-                                    <h3 className="font-bold">Assign OOD: {MONTHS[selectedMonth]} {activeDate}</h3>
+                                    <div>
+                                        <h3 className="font-bold">Assign OOD: {MONTHS[selectedMonth]} {activeDate}</h3>
+                                        <p className="text-[10px] opacity-80 uppercase font-bold tracking-widest">Select up to 3 persons</p>
+                                    </div>
                                     <button onClick={() => setActiveDate(null)}><Icons.X className="w-5 h-5" /></button>
                                 </div>
                                 <div className="overflow-y-auto p-2 bg-gray-50 flex-1">
                                     <div className="grid grid-cols-1 gap-1">
-                                        {staff.map(person => (
-                                            <button 
-                                                key={person.id}
-                                                onClick={() => assignDuty(activeDate, person.name)}
-                                                className="flex justify-between items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-blue-500 transition-all group"
-                                            >
-                                                <span className="font-medium">{person.name}</span>
-                                                <span className="text-xs text-gray-400 group-hover:text-blue-500">Assign</span>
-                                            </button>
-                                        ))}
+                                        {staff.sort((a,b) => a.name.localeCompare(b.name)).map(person => {
+                                            const isSelected = (assignments[getAssignmentKey(activeDate)] || []).includes(person.name);
+                                            const isFull = (assignments[getAssignmentKey(activeDate)] || []).length >= 3;
+
+                                            return (
+                                                <button 
+                                                    key={person.id}
+                                                    onClick={() => assignDuty(activeDate, person.name)}
+                                                    disabled={!isSelected && isFull}
+                                                    className={`
+                                                        flex justify-between items-center p-3 bg-white border rounded-lg transition-all group
+                                                        ${isSelected ? `border-${theme.accent}-500 bg-${theme.accent}-50` : 'border-gray-200 hover:border-blue-500'}
+                                                        ${!isSelected && isFull ? 'opacity-50 cursor-not-allowed' : ''}
+                                                    `}
+                                                >
+                                                    <span className={`font-medium ${isSelected ? theme.text : ''}`}>{person.name}</span>
+                                                    {isSelected ? (
+                                                        <Icons.Check className={`w-4 h-4 ${theme.text}`} />
+                                                    ) : (
+                                                        <span className="text-xs text-gray-400 group-hover:text-blue-500">Add</span>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
                                         <button 
                                             onClick={() => assignDuty(activeDate, null)}
-                                            className="p-3 text-red-500 text-sm font-bold border border-dashed border-red-200 rounded-lg mt-2"
+                                            className="p-3 text-red-500 text-sm font-bold border border-dashed border-red-200 rounded-lg mt-2 hover:bg-red-50"
                                         >
-                                            Clear Slot
+                                            Clear All for this Day
                                         </button>
                                     </div>
                                 </div>
@@ -298,13 +338,13 @@
                                 <div className="grid grid-cols-7 divide-x divide-y divide-gray-300 calendar-grid">
                                     {/* Empty cells */}
                                     {Array.from({ length: firstDayOfMonth }).map((_, i) => (
-                                        <div key={`empty-${i}`} className="bg-gray-50/50 min-h-[100px] md:min-h-[140px] border-t border-l border-gray-300"></div>
+                                        <div key={`empty-${i}`} className="bg-gray-50/50 min-h-[100px] md:min-h-[150px] border-t border-l border-gray-300"></div>
                                     ))}
 
                                     {/* Month days */}
                                     {Array.from({ length: daysInMonth }).map((_, i) => {
                                         const day = i + 1;
-                                        const assignment = assignments[getAssignmentKey(day)];
+                                        const assignment = assignments[getAssignmentKey(day)] || []; // Now an array
                                         const isToday = new Date().toDateString() === new Date(selectedYear, selectedMonth, day).toDateString();
                                         const isWeekend = (firstDayOfMonth + i) % 7 === 0 || (firstDayOfMonth + i) % 7 === 6;
 
@@ -315,46 +355,52 @@
                                                 onDrop={(e) => handleDrop(e, day)}
                                                 onClick={() => setActiveDate(day)}
                                                 className={`
-                                                    min-h-[100px] md:min-h-[140px] p-2 flex flex-col transition-all cursor-pointer relative group
+                                                    min-h-[100px] md:min-h-[150px] p-2 flex flex-col transition-all cursor-pointer relative group
                                                     ${isWeekend ? 'bg-gray-50/30' : 'bg-white'}
                                                     ${theme.hover}
                                                 `}
                                             >
-                                                <div className="flex justify-between items-start">
+                                                <div className="flex justify-between items-start mb-1">
                                                     <span className={`
-                                                        w-7 h-7 flex items-center justify-center rounded-full text-sm font-bold
+                                                        w-6 h-6 md:w-7 md:h-7 flex items-center justify-center rounded-full text-xs md:text-sm font-bold
                                                         ${isToday ? `${theme.primary} text-white shadow` : 'text-gray-400'}
                                                     `}>
                                                         {day}
                                                     </span>
-                                                    {assignment && (
-                                                        <button 
-                                                            onClick={(e) => { e.stopPropagation(); assignDuty(day, null); }}
-                                                            className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 print:hidden"
-                                                        >
-                                                            <Icons.Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    )}
                                                 </div>
 
-                                                <div className="flex-1 flex items-center justify-center mt-2">
-                                                    {assignment ? (
-                                                        <div className={`
-                                                            w-full py-2 px-1 text-center rounded-lg border-2 shadow-sm
-                                                            ${theme.primary} text-white border-transparent
-                                                            animate-in fade-in zoom-in duration-200
-                                                        `}>
-                                                            <p className="text-[10px] md:text-sm font-black leading-tight break-words">
-                                                                {assignment}
-                                                            </p>
-                                                            <p className="text-[8px] uppercase font-bold opacity-70 hidden md:block">
-                                                                Duty Officer
-                                                            </p>
-                                                        </div>
+                                                <div className="flex-1 flex flex-col gap-1 overflow-hidden">
+                                                    {assignment.length > 0 ? (
+                                                        assignment.map((name, idx) => (
+                                                            <div key={idx} className={`
+                                                                w-full py-0.5 md:py-1 px-1 text-center rounded md:rounded-lg border shadow-sm
+                                                                ${theme.primary} text-white border-transparent
+                                                                animate-in fade-in zoom-in duration-200 flex items-center justify-center relative group/item
+                                                            `}>
+                                                                <p className="text-[8px] md:text-[10px] font-bold leading-tight truncate">
+                                                                    {name}
+                                                                </p>
+                                                                <button 
+                                                                    onClick={(e) => { e.stopPropagation(); assignDuty(day, name); }}
+                                                                    className="absolute right-0 top-0 bottom-0 px-1 opacity-0 group-hover/item:opacity-100 bg-black/10 hover:bg-black/30 rounded-r text-white transition-opacity print:hidden"
+                                                                >
+                                                                    <Icons.X className="w-2.5 h-2.5" />
+                                                                </button>
+                                                            </div>
+                                                        ))
                                                     ) : (
-                                                        <div className="opacity-0 group-hover:opacity-100 transition-opacity hidden md:flex flex-col items-center">
+                                                        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex-1 flex flex-col items-center justify-center">
                                                             <Icons.Plus className="w-5 h-5 text-gray-200" />
                                                             <span className="text-[8px] text-gray-300 font-bold uppercase">Assign</span>
+                                                        </div>
+                                                    )}
+                                                    
+                                                    {/* Visual cue for slots left */}
+                                                    {assignment.length > 0 && assignment.length < 3 && (
+                                                        <div className="mt-auto pt-1 opacity-0 group-hover:opacity-100 text-center print:hidden">
+                                                            <span className="text-[8px] text-gray-300 font-bold uppercase">
+                                                                +{3 - assignment.length} more
+                                                            </span>
                                                         </div>
                                                     )}
                                                 </div>
@@ -364,7 +410,7 @@
 
                                     {/* Trail empty cells */}
                                     {Array.from({ length: (7 - (totalCells % 7)) % 7 }).map((_, i) => (
-                                        <div key={`trail-${i}`} className="bg-gray-50/50 min-h-[100px] md:min-h-[140px]"></div>
+                                        <div key={`trail-${i}`} className="bg-gray-50/50 min-h-[100px] md:min-h-[150px]"></div>
                                     ))}
                                 </div>
                             </div>
